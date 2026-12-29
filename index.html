@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>BYOK Voice Assistant</title>
+  <style>
+:root {
+  --bg: #0f0f13;
+  --bg-secondary: #1a1a22;
+  --bg-tertiary: #25252f;
+  --text: #e8e8ec;
+  --text-dim: #9a9aa5;
+  --accent: #6366f1;
+  --accent-hover: #818cf8;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --border: #2d2d38;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+/* Header */
+#header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+}
+#header h1 { font-size: 18px; flex: 1; }
+
+.badge {
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.badge-off { background: var(--bg-tertiary); color: var(--text-dim); }
+.badge-primary { background: rgba(34, 197, 94, 0.2); color: var(--success); }
+.badge-fallback { background: rgba(245, 158, 11, 0.2); color: var(--warning); }
+.badge-error { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+
+.icon-btn {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+.icon-btn:hover { color: var(--text); }
+
+/* Main chat */
+#main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-log { display: flex; flex-direction: column; gap: 6px; }
+
+.log-line {
+  font-family: 'SF Mono', Monaco, monospace;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+.log-line.user { background: rgba(99, 102, 241, 0.1); }
+.log-line.ai { background: rgba(34, 197, 94, 0.08); }
+.log-line.system { color: var(--text-dim); font-style: italic; }
+
+.live-line {
+  font-family: 'SF Mono', Monaco, monospace;
+  font-size: 14px;
+  padding: 8px;
+  background: var(--bg-tertiary);
+  border-radius: var(--radius);
+  border-left: 3px solid var(--accent);
+}
+.live-line .cursor::after {
+  content: '▊';
+  animation: blink 1s infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+.hidden { display: none !important; }
+
+/* Input area */
+#input-area {
+  padding: 12px 16px;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border);
+}
+
+.mic-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+.mic-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+.mic-dot.granted { background: var(--success); }
+.mic-dot.denied { background: var(--danger); }
+.mic-dot.pending { background: var(--warning); }
+
+.input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#text-input {
+  flex: 1;
+  padding: 10px 14px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 14px;
+}
+#text-input:focus { outline: none; border-color: var(--accent); }
+
+.btn {
+  padding: 10px 16px;
+  border: none;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-secondary { background: var(--bg-tertiary); color: var(--text); border: 1px solid var(--border); }
+.btn-secondary:hover { background: var(--border); }
+.btn-success { background: var(--success); color: white; }
+.btn-danger { background: var(--danger); color: white; }
+.btn-icon { padding: 10px 12px; background: var(--bg-tertiary); color: var(--text); }
+.btn-small { padding: 6px 10px; font-size: 12px; }
+.btn-large { padding: 14px 32px; font-size: 16px; }
+
+.tts-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.tts-controls select, .tts-controls input[type="range"] { max-width: 150px; }
+
+/* Panels */
+.panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-secondary);
+  border-left: 1px solid var(--border);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.panel-header h2 { font-size: 18px; }
+
+.panel-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.settings-section {
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-section:last-child { border-bottom: none; }
+.settings-section h3 { font-size: 14px; margin-bottom: 12px; color: var(--text); }
+.optional { color: var(--text-dim); font-weight: normal; font-size: 12px; }
+
+.form-group { margin-bottom: 12px; }
+.form-group label {
+  display: block;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+.form-group input[type="text"],
+.form-group input[type="password"],
+.form-group input[type="url"],
+.form-group select,
+.form-group textarea {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 14px;
+}
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.form-group input[readonly] { opacity: 0.65; }
+.form-group label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.input-with-btn { display: flex; gap: 6px; }
+.input-with-btn input { flex: 1; }
+
+.button-row { display: flex; gap: 8px; margin-top: 8px; }
+.log-actions { flex-wrap: wrap; }
+
+.test-result {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  display: none;
+}
+.test-result.success { display: block; background: rgba(34, 197, 94, 0.1); color: var(--success); }
+.test-result.error { display: block; background: rgba(239, 68, 68, 0.1); color: var(--danger); }
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.stat {
+  background: var(--bg-tertiary);
+  padding: 12px;
+  border-radius: 6px;
+  text-align: center;
+}
+.stat-label { display: block; font-size: 11px; color: var(--text-dim); margin-bottom: 4px; }
+.stat-value { display: block; font-size: 20px; font-weight: 600; }
+
+/* Tutorials */
+.tutorials-list { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.tutorial-item {
+  background: var(--bg-tertiary);
+  padding: 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tutorial-item:hover { background: var(--border); }
+.tutorial-item h4 { font-size: 14px; margin-bottom: 4px; }
+.tutorial-item .tags { font-size: 11px; color: var(--text-dim); }
+
+/* Modal */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 16px;
+}
+.modal-content {
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+  padding: 24px;
+  width: 100%;
+  max-width: 400px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.modal-content h3 { margin-bottom: 16px; }
+.modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+
+/* Overlay */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 300;
+  padding: 24px;
+}
+.overlay-content { text-align: center; max-width: 320px; }
+.overlay-content h2 { margin-bottom: 16px; }
+.overlay-content p { color: var(--text-dim); margin-bottom: 12px; font-size: 14px; line-height: 1.6; }
+.overlay-content .btn { margin-top: 16px; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+</style>
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header id="header">
+      <h1>BYOK Voice Assistant</h1>
+      <div id="status-badge" class="badge badge-off">Offline</div>
+      <button id="btn-settings" class="icon-btn" title="Settings">⚙</button>
+    </header>
+
+    <!-- Main Chat Area -->
+    <main id="main">
+      <div id="chat-log" class="chat-log"></div>
+      <div id="live-line" class="live-line hidden">
+        <span id="live-speaker"></span>
+        <span id="live-text"></span>
+      </div>
+    </main>
+
+    <!-- Input Area -->
+    <footer id="input-area">
+      <div id="mic-status" class="mic-status">
+        <span class="mic-dot"></span>
+        <span id="mic-label">Mic: Not requested</span>
+      </div>
+      <div class="input-row">
+        <input type="text" id="text-input" placeholder="Type a message..." />
+        <button id="btn-send" class="btn btn-primary">Send</button>
+        <button id="btn-mic" class="btn btn-icon" title="Toggle microphone">🎤</button>
+        <button id="btn-start" class="btn btn-success">Start</button>
+        <button id="btn-mute" class="btn btn-icon" title="Mute TTS">🔊</button>
+      </div>
+      <div id="tts-controls" class="tts-controls hidden">
+        <select id="voice-select"></select>
+        <input type="range" id="rate-slider" min="0.5" max="2" step="0.1" value="1" />
+        <label><input type="checkbox" id="byok-tts-toggle" /> BYOK TTS</label>
+      </div>
+      <div class="button-row log-actions">
+        <button id="btn-export-log" class="btn btn-small">Export .txt</button>
+        <button id="btn-clear-log" class="btn btn-small">Clear log</button>
+      </div>
+    </footer>
+
+    <!-- Settings Panel -->
+    <div id="settings-panel" class="panel hidden">
+      <div class="panel-header">
+        <h2>Settings</h2>
+        <button id="btn-close-settings" class="icon-btn">✕</button>
+      </div>
+      <div class="panel-body">
+        <!-- Primary Endpoint -->
+        <section class="settings-section">
+          <h3>Primary Endpoint</h3>
+          <div class="form-group">
+            <label>API Key</label>
+            <div class="input-with-btn">
+              <input type="password" id="primary-key" placeholder="sk-..." />
+              <button id="btn-clear-primary-key" class="btn btn-small">Clear</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Base URL</label>
+            <input type="url" id="primary-base-url" value="https://openrouter.ai/api/v1" readonly />
+          </div>
+          <div class="form-group">
+            <label>Model Name</label>
+            <input type="text" id="primary-model" value="google/gemma-4-E4B-it" readonly />
+          </div>
+          <button id="btn-test-primary" class="btn btn-secondary">Test Connection</button>
+          <div id="primary-test-result" class="test-result"></div>
+        </section>
+
+        <!-- Fallback Endpoint -->
+        <section class="settings-section">
+          <h3>Fallback Endpoint <span class="optional">(optional)</span></h3>
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="fallback-reuse-key" />
+              Reuse primary key
+            </label>
+          </div>
+          <div class="form-group" id="fallback-key-group">
+            <label>API Key</label>
+            <div class="input-with-btn">
+              <input type="password" id="fallback-key" placeholder="sk-..." />
+              <button id="btn-clear-fallback-key" class="btn btn-small">Clear</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Base URL</label>
+            <input type="url" id="fallback-base-url" value="https://openrouter.ai/api/v1" readonly />
+          </div>
+          <div class="form-group">
+            <label>Model Name</label>
+            <input type="text" id="fallback-model" value="google/gemma-4-31B-it" readonly />
+          </div>
+          <button id="btn-test-fallback" class="btn btn-secondary">Test Connection</button>
+          <div id="fallback-test-result" class="test-result"></div>
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="pin-fallback" />
+              Pin fallback (always use)
+            </label>
+          </div>
+        </section>
+
+        <!-- BYOK TTS -->
+        <section class="settings-section">
+          <h3>BYOK TTS</h3>
+          <div class="form-group">
+            <label>API Key</label>
+            <input type="password" id="tts-key" placeholder="sk-..." />
+          </div>
+          <div class="form-group">
+            <label>Base URL</label>
+            <input type="url" id="tts-base-url" placeholder="https://api.openai.com/v1" />
+          </div>
+        </section>
+
+        <!-- BYOK Transcription -->
+        <section class="settings-section">
+          <h3>BYOK Transcription <span class="optional">(optional)</span></h3>
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="byok-transcribe-toggle" />
+              Use BYOK transcription
+            </label>
+          </div>
+          <div class="form-group">
+            <label>API Key</label>
+            <input type="password" id="transcribe-key" placeholder="sk-..." />
+          </div>
+          <div class="form-group">
+            <label>Base URL</label>
+            <input type="url" id="transcribe-base-url" placeholder="https://api.openai.com/v1" />
+          </div>
+        </section>
+
+        <!-- Tutorials -->
+        <section class="settings-section">
+          <h3>Tutorial Cards</h3>
+          <button id="btn-manage-tutorials" class="btn btn-secondary">Manage Tutorials</button>
+          <div class="button-row">
+            <button id="btn-export-tutorials" class="btn btn-small">Export .txt</button>
+            <button id="btn-import-tutorials" class="btn btn-small">Import .txt</button>
+          </div>
+          <input type="file" id="tutorials-file-input" accept=".txt" class="hidden" />
+        </section>
+
+        <!-- Video Capture -->
+        <section class="settings-section">
+          <h3>Video Capture</h3>
+          <div class="form-group">
+            <label>Resolution</label>
+            <select id="video-resolution">
+              <option value="360">360p</option>
+              <option value="480" selected>480p</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Frame Rate</label>
+            <select id="video-fps">
+              <option value="4">4 fps</option>
+              <option value="6" selected>6 fps</option>
+              <option value="8">8 fps</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Bitrate (kbps)</label>
+            <select id="video-bitrate">
+              <option value="150">150 kbps</option>
+              <option value="250" selected>250 kbps</option>
+              <option value="400">400 kbps</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Max slice size</label>
+            <select id="video-max-size">
+              <option value="250">250 KB</option>
+              <option value="500" selected>500 KB</option>
+            </select>
+          </div>
+          <button id="btn-toggle-camera" class="btn btn-secondary">Enable Camera</button>
+          <div id="camera-status" class="test-result"></div>
+        </section>
+
+        <!-- Stats -->
+        <section class="settings-section">
+          <h3>Session Stats</h3>
+          <div id="stats-display" class="stats-grid">
+            <div class="stat"><span class="stat-label">Slices</span><span id="stat-slices" class="stat-value">0</span></div>
+            <div class="stat"><span class="stat-label">Primary calls</span><span id="stat-primary" class="stat-value">0</span></div>
+            <div class="stat"><span class="stat-label">Fallback calls</span><span id="stat-fallback" class="stat-value">0</span></div>
+            <div class="stat"><span class="stat-label">Turns</span><span id="stat-turns" class="stat-value">0</span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Tutorials Manager -->
+    <div id="tutorials-panel" class="panel hidden">
+      <div class="panel-header">
+        <h2>Tutorial Cards</h2>
+        <button id="btn-close-tutorials" class="icon-btn">✕</button>
+      </div>
+      <div class="panel-body">
+        <button id="btn-add-tutorial" class="btn btn-primary">+ Add Tutorial</button>
+        <div id="tutorials-list" class="tutorials-list"></div>
+      </div>
+    </div>
+
+    <!-- Tutorial Edit Modal -->
+    <div id="tutorial-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3 id="tutorial-modal-title">Add Tutorial</h3>
+        <div class="form-group">
+          <label>Title</label>
+          <input type="text" id="tutorial-title" placeholder="e.g. How to fix a flat tire" />
+        </div>
+        <div class="form-group">
+          <label>Tags (comma-separated)</label>
+          <input type="text" id="tutorial-tags" placeholder="car, maintenance, emergency" />
+        </div>
+        <div class="form-group">
+          <label>Steps (one per line)</label>
+          <textarea id="tutorial-steps" rows="8" placeholder="1. Loosen the lug nuts&#10;2. Jack up the car&#10;3. Remove the wheel"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-save-tutorial" class="btn btn-primary">Save</button>
+          <button id="btn-cancel-tutorial" class="btn btn-secondary">Cancel</button>
+          <button id="btn-delete-tutorial" class="btn btn-danger hidden">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start Overlay (first tap) -->
+    <div id="start-overlay" class="overlay">
+      <div class="overlay-content">
+        <h2>Welcome</h2>
+        <p>This app uses your own API keys (BYOK). Keys stay on your device.</p>
+        <p>On Start, we'll request microphone permission for voice input.</p>
+        <button id="btn-start-overlay" class="btn btn-primary btn-large">Start</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+'use strict';
+
+const BYOK_SLOTS = {
+  primary: { baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-E4B-it' },
+  fallback: { baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-31B-it' },
+};
+
+const DB_NAME = 'byok-voice-assistant';
+const DB_VERSION = 1;
+let dbPromise = null;
+
+const state = {
+  settings: {
+    primary: { key: '', ...BYOK_SLOTS.primary },
+    fallback: { key: '', ...BYOK_SLOTS.fallback, reuseKey: false, pinned: false },
+    tts: { key: '', baseUrl: '', enabled: false },
+    transcribe: { enabled: false, key: '', baseUrl: '', model: 'whisper-1' },
+    video: { resolution: 480, fps: 6, bitrate: 250, maxSizeKB: 500 },
+  },
+  stats: { slices: 0, primaryCalls: 0, fallbackCalls: 0, turns: 0 },
+  log: [],
+  logCounter: 0,
+  activeEndpoint: null,
+  busy: false,
+  camera: { stream: null, recorder: null, chunks: [], lastSlice: null, enabled: false, maxChunks: 12 },
+  mic: { stream: null, permission: 'pending', listening: false, recognizer: null, recorder: null, unsupportedLogged: false },
+  tts: { muted: false, speaking: false, queue: [], voices: [], selectedVoice: null, rate: 1, audio: null, audioUrl: null, playbackId: 0 },
+  tutorials: [],
+  editingTutorialId: null,
+  started: false,
+  lastAILine: '',
+  interruptCooldownUntil: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  statusBadge: $('status-badge'),
+  chatLog: $('chat-log'),
+  liveLine: $('live-line'),
+  liveSpeaker: $('live-speaker'),
+  liveText: $('live-text'),
+  textInput: $('text-input'),
+  btnSend: $('btn-send'),
+  btnMic: $('btn-mic'),
+  btnStart: $('btn-start'),
+  btnMute: $('btn-mute'),
+  btnExportLog: $('btn-export-log'),
+  btnClearLog: $('btn-clear-log'),
+  micLabel: $('mic-label'),
+  micDot: document.querySelector('.mic-dot'),
+  ttsControls: $('tts-controls'),
+  voiceSelect: $('voice-select'),
+  rateSlider: $('rate-slider'),
+  byokTtsToggle: $('byok-tts-toggle'),
+  settingsPanel: $('settings-panel'),
+  btnSettings: $('btn-settings'),
+  btnCloseSettings: $('btn-close-settings'),
+  primaryKey: $('primary-key'),
+  primaryBaseUrl: $('primary-base-url'),
+  primaryModel: $('primary-model'),
+  btnTestPrimary: $('btn-test-primary'),
+  btnClearPrimaryKey: $('btn-clear-primary-key'),
+  primaryTestResult: $('primary-test-result'),
+  fallbackKey: $('fallback-key'),
+  fallbackBaseUrl: $('fallback-base-url'),
+  fallbackModel: $('fallback-model'),
+  fallbackReuseKey: $('fallback-reuse-key'),
+  fallbackKeyGroup: $('fallback-key-group'),
+  pinFallback: $('pin-fallback'),
+  btnTestFallback: $('btn-test-fallback'),
+  btnClearFallbackKey: $('btn-clear-fallback-key'),
+  fallbackTestResult: $('fallback-test-result'),
+  ttsKey: $('tts-key'),
+  ttsBaseUrl: $('tts-base-url'),
+  byokTranscribeToggle: $('byok-transcribe-toggle'),
+  transcribeKey: $('transcribe-key'),
+  transcribeBaseUrl: $('transcribe-base-url'),
+  videoResolution: $('video-resolution'),
+  videoFps: $('video-fps'),
+  videoBitrate: $('video-bitrate'),
+  videoMaxSize: $('video-max-size'),
+  btnToggleCamera: $('btn-toggle-camera'),
+  cameraStatus: $('camera-status'),
+  statSlices: $('stat-slices'),
+  statPrimary: $('stat-primary'),
+  statFallback: $('stat-fallback'),
+  statTurns: $('stat-turns'),
+  btnManageTutorials: $('btn-manage-tutorials'),
+  btnExportTutorials: $('btn-export-tutorials'),
+  btnImportTutorials: $('btn-import-tutorials'),
+  tutorialsFileInput: $('tutorials-file-input'),
+  tutorialsPanel: $('tutorials-panel'),
+  btnCloseTutorials: $('btn-close-tutorials'),
+  btnAddTutorial: $('btn-add-tutorial'),
+  tutorialsList: $('tutorials-list'),
+  tutorialModal: $('tutorial-modal'),
+  tutorialModalTitle: $('tutorial-modal-title'),
+  tutorialTitle: $('tutorial-title'),
+  tutorialTags: $('tutorial-tags'),
+  tutorialSteps: $('tutorial-steps'),
+  btnSaveTutorial: $('btn-save-tutorial'),
+  btnCancelTutorial: $('btn-cancel-tutorial'),
+  btnDeleteTutorial: $('btn-delete-tutorial'),
+  startOverlay: $('start-overlay'),
+  btnStartOverlay: $('btn-start-overlay'),
+};
+
+function openDB() {
+  if (dbPromise) return dbPromise;
+  if (!('indexedDB' in window) || window.location?.protocol === 'file:') {
+    return Promise.reject(new Error('IndexedDB unavailable'));
+  }
+  dbPromise = new Promise((resolve, reject) => {
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      dbPromise = null;
+      reject(new Error('IndexedDB open timeout'));
+    }, 1500);
+    let request;
+    try {
+      request = indexedDB.open(DB_NAME, DB_VERSION);
+    } catch (error) {
+      clearTimeout(timeout);
+      dbPromise = null;
+      reject(error);
+      return;
+    }
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
+      if (!db.objectStoreNames.contains('tutorials')) db.createObjectStore('tutorials');
+    };
+    request.onsuccess = () => {
+      if (settled) {
+        request.result.close();
+        return;
+      }
+      settled = true;
+      clearTimeout(timeout);
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      dbPromise = null;
+      reject(request.error);
+    };
+    request.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      dbPromise = null;
+      reject(new Error('IndexedDB blocked'));
+    };
+  });
+  return dbPromise;
+}
+
+async function withStore(storeName, mode, operation) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const request = operation(db.transaction(storeName, mode).objectStore(storeName));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function idbGet(storeName, key) {
+  return withStore(storeName, 'readonly', (store) => store.get(key));
+}
+
+function idbSet(storeName, key, value) {
+  return withStore(storeName, 'readwrite', (store) => store.put(value, key));
+}
+
+async function saveSettings() {
+  const raw = JSON.stringify(state.settings);
+  try {
+    await idbSet('settings', 'current', raw);
+  } catch (error) {
+    try { localStorage.setItem('byok.settings', raw); } catch (ignored) { }
+  }
+}
+
+async function loadSettings() {
+  let raw = null;
+  try { raw = await idbGet('settings', 'current'); } catch (error) { }
+  if (!raw) {
+    try { raw = localStorage.getItem('byok.settings'); } catch (error) { }
+  }
+  if (!raw) return;
+  try {
+    const saved = JSON.parse(raw);
+    state.settings = {
+      ...state.settings,
+      ...saved,
+      primary: { ...state.settings.primary, ...saved.primary, ...BYOK_SLOTS.primary },
+      fallback: { ...state.settings.fallback, ...saved.fallback, ...BYOK_SLOTS.fallback },
+      tts: { ...state.settings.tts, ...saved.tts },
+      transcribe: { ...state.settings.transcribe, ...saved.transcribe },
+      video: { ...state.settings.video, ...saved.video },
+    };
+  } catch (error) { }
+}
+
+async function saveTutorials() {
+  const raw = JSON.stringify(state.tutorials);
+  try {
+    await idbSet('tutorials', 'current', raw);
+  } catch (error) {
+    try { localStorage.setItem('byok.tutorials', raw); } catch (ignored) { }
+  }
+}
+
+async function loadTutorials() {
+  let raw = null;
+  try { raw = await idbGet('tutorials', 'current'); } catch (error) { }
+  if (!raw) {
+    try { raw = localStorage.getItem('byok.tutorials'); } catch (error) { }
+  }
+  if (!raw) return;
+  try {
+    const saved = JSON.parse(raw);
+    if (Array.isArray(saved)) state.tutorials = saved;
+  } catch (error) { }
+}
+
+function redactSensitive(text) {
+  return String(text)
+    .replace(/sk-[A-Za-z0-9_-]{8,}/g, '[redacted]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/\b(api[_ -]?key|access[_ -]?token|password|secret)\s*[:=]\s*[^\s,]+/gi, '$1: [redacted]');
+}
+
+function sanitizeSpokenText(text) {
+  return redactSensitive(text)
+    .replace(/^(AI(?:\s+\d+)?|User|System):\s*/i, '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\b[0-9a-f]{32,}\b/gi, '')
+    .replace(/\b(score|hash|key|flag)\s*[:=]\s*\S+/gi, '')
+    .replace(/(^|\s)--?[a-z][\w-]*/gi, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function errorMessage(error) {
+  if (error?.message === 'Request timeout') return 'timeout';
+  if (error?.status) return `HTTP ${error.status}`;
+  return error?.message || 'unknown error';
+}
+
+function addLogLine(speaker, text) {
+  state.logCounter += 1;
+  const label = speaker === 'AI' ? `AI ${state.stats.turns}` : speaker;
+  const line = { num: state.logCounter, speaker, label, text: redactSensitive(text) };
+  state.log.push(line);
+  renderLog();
+  return line;
+}
+
+function renderLog() {
+  els.chatLog.innerHTML = '';
+  for (const line of state.log) {
+    const div = document.createElement('div');
+    div.className = `log-line ${line.speaker.toLowerCase()}`;
+    div.textContent = `${line.num}. ${line.label}: ${line.text}`;
+    els.chatLog.appendChild(div);
+  }
+  els.chatLog.scrollTop = els.chatLog.scrollHeight;
+}
+
+function clearLog() {
+  state.log = [];
+  state.logCounter = 0;
+  state.lastAILine = '';
+  state.interruptCooldownUntil = 0;
+  renderLog();
+}
+
+function getRecentLines(count = 18) {
+  return state.log.slice(-count).map((line) => `${line.num}. ${line.label}: ${line.text}`);
+}
+
+function exportLog() {
+  const text = state.log.map((line) => `${line.num}. ${line.label}: ${line.text}`).join('\n');
+  downloadText('chat-log.txt', text);
+}
+
+function setStatusBadge(status) {
+  const badges = {
+    off: { cls: 'badge-off', text: 'Offline' },
+    primary: { cls: 'badge-primary', text: 'Primary' },
+    fallback: { cls: 'badge-fallback', text: 'Fallback' },
+    error: { cls: 'badge-error', text: 'Error' },
+  };
+  const badge = badges[status] || badges.off;
+  els.statusBadge.className = `badge ${badge.cls}`;
+  els.statusBadge.textContent = badge.text;
+  state.activeEndpoint = status === 'primary' || status === 'fallback' ? status : null;
+}
+
+function updateStats() {
+  els.statSlices.textContent = state.stats.slices;
+  els.statPrimary.textContent = state.stats.primaryCalls;
+  els.statFallback.textContent = state.stats.fallbackCalls;
+  els.statTurns.textContent = state.stats.turns;
+}
+
+function getEndpoint(slot) {
+  const config = BYOK_SLOTS[slot];
+  if (!config) return null;
+  const primaryKey = String(state.settings.primary.key || '').trim();
+  const ownKey = String(state.settings[slot].key || '').trim();
+  const key = slot === 'fallback' && state.settings.fallback.reuseKey ? primaryKey : ownKey;
+  return key ? { ...config, key, slot } : null;
+}
+
+function isFailoverTrigger(error) {
+  const message = (error.message || '').toLowerCase();
+  const status = error.status || 0;
+  return status === 408 || status === 429 || status >= 500 ||
+    message.includes('timeout') || message.includes('cors') ||
+    message.includes('failed to fetch') || message.includes('network') ||
+    message.includes('rejected') || (message.includes('invalid') && message.includes('video'));
+}
+
+async function callModel(messages, { allowFailover = true, includeTools = true } = {}) {
+  const primary = getEndpoint('primary');
+  const fallback = getEndpoint('fallback');
+  const pinFallback = state.settings.fallback.pinned;
+
+  if (!primary && !fallback) {
+    addLogLine('System', 'No API keys configured. Open Settings to add your own endpoint.');
+    setStatusBadge('off');
+    return null;
+  }
+  if (pinFallback && !fallback) {
+    addLogLine('System', 'Fallback is pinned but no fallback key is configured.');
+    setStatusBadge('error');
+    return null;
+  }
+
+  const order = pinFallback ? [fallback] : [primary, fallback].filter(Boolean);
+  let lastError = null;
+
+  for (let index = 0; index < order.length; index += 1) {
+    const endpoint = order[index];
+    try {
+      setStatusBadge(endpoint.slot);
+      if (endpoint.slot === 'primary') state.stats.primaryCalls += 1;
+      else state.stats.fallbackCalls += 1;
+      updateStats();
+      const result = await callEndpoint(endpoint, messages, includeTools);
+      setStatusBadge(endpoint.slot);
+      return result;
+    } catch (error) {
+      lastError = error;
+      const canFailover = allowFailover && index === 0 && order.length === 2 &&
+        order[0].slot === 'primary' && order[1].slot === 'fallback' && isFailoverTrigger(error);
+      if (canFailover) {
+        addLogLine('System', `Primary endpoint failed (${errorMessage(error)}). Failing over to fallback.`);
+        continue;
+      }
+      break;
+    }
+  }
+
+  setStatusBadge('error');
+  addLogLine('System', `All endpoints failed: ${lastError ? errorMessage(lastError) : 'unknown error'}`);
+  return null;
+}
+
+async function callEndpoint(endpoint, messages, includeTools) {
+  const url = `${endpoint.baseUrl.replace(/\/$/, '')}/chat/completions`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  const body = { model: endpoint.model, messages, stream: true };
+  if (includeTools) body.tools = tools;
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${endpoint.key}` },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    return { res: response, ep: endpoint };
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      const timeoutError = new Error('Request timeout');
+      timeoutError.status = 408;
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function readStream(response, onToken) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const toolCalls = new Map();
+  let buffer = '';
+  let text = '';
+
+  const processLine = (line) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const data = trimmed.slice(5).trim();
+    if (!data || data === '[DONE]') return;
+    try {
+      const json = JSON.parse(data);
+      const choice = json.choices?.[0];
+      if (!choice) return;
+      const token = choice.delta?.content || '';
+      if (token) {
+        text += token;
+        onToken(token, text);
+      }
+      for (const toolCall of choice.delta?.tool_calls || []) {
+        const index = toolCall.index ?? 0;
+        const existing = toolCalls.get(index) || {
+          id: '',
+          type: 'function',
+          function: { name: '', arguments: '' },
+        };
+        if (toolCall.id) existing.id = toolCall.id;
+        if (!existing.id) existing.id = `call_${index}`;
+        if (toolCall.function?.name) existing.function.name += toolCall.function.name;
+        if (toolCall.function?.arguments) existing.function.arguments += toolCall.function.arguments;
+        toolCalls.set(index, existing);
+      }
+    } catch (error) { }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) processLine(line);
+    }
+    if (buffer.trim()) processLine(buffer);
+  } finally {
+    reader.releaseLock();
+  }
+
+  const orderedCalls = [...toolCalls.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map((entry) => entry[1]);
+  return { text, toolCalls: orderedCalls };
+}
+
+async function streamChat(messages, onToken, onDone) {
+  const conversation = [...messages];
+  let finalText = '';
+
+  for (let round = 0; round < 4; round += 1) {
+    const result = await callModel(conversation, { includeTools: round < 3 });
+    if (!result) {
+      await onDone(null);
+      return;
+    }
+    const parsed = await readStream(result.res, onToken);
+    finalText = parsed.text;
+
+    if (parsed.toolCalls.length > 0) {
+      conversation.push({ role: 'assistant', content: parsed.text || null, tool_calls: parsed.toolCalls });
+      for (const toolCall of parsed.toolCalls) {
+        const content = await executeTool(toolCall);
+        checkCorrectionInterrupt(content);
+        conversation.push({ role: 'tool', tool_call_id: toolCall.id, content });
+      }
+      continue;
+    }
+
+    await onDone(parsed.text);
+    return;
+  }
+
+  await onDone(finalText || null);
+}
+
+async function enableCamera() {
+  if (state.camera.enabled) return true;
+  try {
+    const settings = state.settings.video;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        width: { ideal: settings.resolution === 360 ? 640 : 854 },
+        height: { ideal: settings.resolution },
+        frameRate: { ideal: settings.fps, max: settings.fps },
+      },
+      audio: false,
+    });
+    const mimeTypes = [
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=av1',
+      'video/webm;codecs=vp8',
+      'video/mp4;codecs=avc1',
+      'video/webm',
+      'video/mp4',
+    ];
+    const mimeType = mimeTypes.find((type) => MediaRecorder.isTypeSupported(type)) || '';
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: settings.bitrate * 1000 });
+    state.camera.stream = stream;
+    state.camera.recorder = recorder;
+    state.camera.chunks = [];
+    state.camera.enabled = true;
+
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0 && event.data.size <= settings.maxSizeKB * 1024) {
+        state.camera.chunks.push({ blob: event.data, timestamp: Date.now() });
+        if (state.camera.chunks.length > state.camera.maxChunks) state.camera.chunks.shift();
+      }
+    };
+    recorder.start(1000);
+    els.cameraStatus.className = 'test-result success';
+    els.cameraStatus.textContent = `Camera active — ${mimeType || 'default'} @ ${settings.resolution}p ${settings.fps}fps ${settings.bitrate}kbps`;
+    els.btnToggleCamera.textContent = 'Disable Camera';
+    return true;
+  } catch (error) {
+    els.cameraStatus.className = 'test-result error';
+    els.cameraStatus.textContent = `Camera error: ${errorMessage(error)}`;
+    return false;
+  }
+}
+
+function disableCamera() {
+  if (state.camera.recorder) {
+    state.camera.recorder.stop();
+    state.camera.recorder = null;
+  }
+  if (state.camera.stream) {
+    state.camera.stream.getTracks().forEach((track) => track.stop());
+    state.camera.stream = null;
+  }
+  state.camera.chunks = [];
+  state.camera.lastSlice = null;
+  state.camera.enabled = false;
+  els.cameraStatus.className = 'test-result';
+  els.cameraStatus.textContent = '';
+  els.btnToggleCamera.textContent = 'Enable Camera';
+}
+
+async function getVideoSlice({ startOffset = 0, durationSec = 3, cropBox = null } = {}) {
+  if (!state.camera.enabled || state.camera.chunks.length === 0) return null;
+  const duration = Math.min(4, Math.max(2, Number(durationSec) || 3));
+  const offset = Math.max(0, Number(startOffset) || 0);
+  const end = Date.now() - offset * 1000;
+  const start = end - duration * 1000;
+  const relevant = state.camera.chunks.filter((chunk) => chunk.timestamp >= start && chunk.timestamp <= end);
+  const maxBytes = state.settings.video.maxSizeKB * 1024;
+  const selected = [];
+  let totalBytes = 0;
+
+  for (const chunk of relevant) {
+    if (totalBytes + chunk.blob.size > maxBytes) break;
+    selected.push(chunk);
+    totalBytes += chunk.blob.size;
+  }
+  if (selected.length === 0) return null;
+
+  const blob = new Blob(selected.map((chunk) => chunk.blob), { type: selected[0].blob.type });
+  const slice = {
+    blob,
+    mimeType: selected[0].blob.type,
+    durationSec: duration,
+    chunkCount: selected.length,
+    cropBox,
+    startOffset: offset,
+  };
+  state.camera.lastSlice = slice;
+  state.stats.slices += 1;
+  updateStats();
+  return slice;
+}
+
+function releaseVideoBlobs() {
+  state.camera.lastSlice = null;
+}
+
+function getTimestampedStrip(slice) {
+  const now = new Date().toISOString();
+  return `[Video slice @ ${now} | ${slice.durationSec}s | ${slice.chunkCount} chunks | ${slice.mimeType} | ${(slice.blob.size / 1024).toFixed(1)} KB]`;
+}
+
+async function toolGetVideoSlice(args) {
+  const slice = await getVideoSlice(args || {});
+  if (!slice) return { error: 'No video data available. Camera may be off or buffer empty.' };
+  return {
+    type: 'video_slice',
+    mimeType: slice.mimeType,
+    sizeBytes: slice.blob.size,
+    durationSec: slice.durationSec,
+    chunkCount: slice.chunkCount,
+    startOffset: slice.startOffset,
+    strip: getTimestampedStrip(slice),
+  };
+}
+
+function initTTS() {
+  if (!('speechSynthesis' in window)) return;
+  const loadVoices = () => {
+    state.tts.voices = speechSynthesis.getVoices();
+    els.voiceSelect.innerHTML = '';
+    for (const voice of state.tts.voices) {
+      const option = document.createElement('option');
+      option.value = voice.name;
+      option.textContent = `${voice.name} (${voice.lang})`;
+      els.voiceSelect.appendChild(option);
+    }
+    if (state.tts.voices.length > 0) state.tts.selectedVoice = state.tts.voices[0];
+  };
+  speechSynthesis.onvoiceschanged = loadVoices;
+  loadVoices();
+}
+
+function finishSpeaking(playbackId) {
+  if (playbackId !== state.tts.playbackId) return;
+  state.tts.speaking = false;
+  setTimeout(() => {
+    if (!state.tts.speaking) resumeMicListening();
+  }, 500);
+}
+
+function stopSpeaking() {
+  state.tts.playbackId += 1;
+  state.tts.queue = [];
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (state.tts.audio) state.tts.audio.pause();
+  if (state.tts.audioUrl) URL.revokeObjectURL(state.tts.audioUrl);
+  state.tts.audio = null;
+  state.tts.audioUrl = null;
+  state.tts.speaking = false;
+}
+
+function speakBrowser(text, playbackId) {
+  if (!('speechSynthesis' in window) || playbackId !== state.tts.playbackId) {
+    if (playbackId === state.tts.playbackId) finishSpeaking(playbackId);
+    return;
+  }
+  state.tts.speaking = true;
+  const utterance = new SpeechSynthesisUtterance(text);
+  if (state.tts.selectedVoice) utterance.voice = state.tts.selectedVoice;
+  utterance.rate = state.tts.rate;
+  utterance.onend = () => finishSpeaking(playbackId);
+  utterance.onerror = () => finishSpeaking(playbackId);
+  speechSynthesis.speak(utterance);
+}
+
+async function speakBYOK(text, playbackId) {
+  const settings = state.settings.tts;
+  const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}/audio/speech`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${settings.key}` },
+    body: JSON.stringify({
+      model: 'tts-1',
+      input: text,
+      voice: state.tts.selectedVoice?.name || 'alloy',
+      response_format: 'mp3',
+    }),
+  });
+  if (!response.ok) {
+    const error = new Error(`HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  if (playbackId !== state.tts.playbackId) return;
+  const blob = await response.blob();
+  if (playbackId !== state.tts.playbackId) return;
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  state.tts.audio = audio;
+  state.tts.audioUrl = url;
+  state.tts.speaking = true;
+  const cleanup = () => {
+    URL.revokeObjectURL(url);
+    if (state.tts.audio === audio) {
+      state.tts.audio = null;
+      state.tts.audioUrl = null;
+    }
+  };
+  audio.onended = () => {
+    cleanup();
+    finishSpeaking(playbackId);
+  };
+  audio.onerror = () => {
+    cleanup();
+    finishSpeaking(playbackId);
+  };
+  try {
+    await audio.play();
+  } catch (error) {
+    cleanup();
+    state.tts.speaking = false;
+    throw error;
+  }
+}
+
+async function speak(text, { interrupt = false } = {}) {
+  const clean = sanitizeSpokenText(text);
+  if (!clean || state.tts.muted) return;
+  if (interrupt) stopSpeaking();
+  const playbackId = ++state.tts.playbackId;
+  pauseMicListening();
+  const settings = state.settings.tts;
+  if (settings.enabled && settings.key && settings.baseUrl) {
+    try {
+      await speakBYOK(clean, playbackId);
+      return;
+    } catch (error) {
+      if (playbackId !== state.tts.playbackId) return;
+    }
+  }
+  speakBrowser(clean, playbackId);
+}
+
+function flushTTSQueue() {
+  if (state.tts.queue.length === 0) return;
+  const text = sanitizeSpokenText(state.tts.queue.join(' '));
+  state.tts.queue = [];
+  if (text) speak(text);
+}
+
+function queueTTS(text) {
+  const clean = sanitizeSpokenText(text);
+  if (!clean || state.tts.muted) return;
+  state.tts.queue.push(clean);
+  if (/[.!?\n]$/.test(clean)) flushTTSQueue();
+}
+
+function unlockAudio() {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    const context = new AudioContextClass();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.01);
+    context.close();
+  } catch (error) { }
+}
+
+async function requestMicPermission() {
+  if (state.mic.permission === 'granted' && state.mic.stream) return true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    });
+    state.mic.stream = stream;
+    state.mic.permission = 'granted';
+    state.mic.listening = true;
+    updateMicStatus('granted');
+    startListening();
+    return true;
+  } catch (error) {
+    state.mic.permission = 'denied';
+    updateMicStatus('denied');
+    addLogLine('System', 'Microphone permission denied. You can still type messages.');
+    return false;
+  }
+}
+
+function updateMicStatus(status) {
+  els.micDot.className = `mic-dot ${status}`;
+  const labels = {
+    granted: 'Mic: Listening',
+    denied: 'Mic: Denied (type instead)',
+    pending: 'Mic: Not requested',
+  };
+  els.micLabel.textContent = labels[status] || labels.pending;
+}
+
+function startListening() {
+  const settings = state.settings.transcribe;
+  if (settings.enabled && settings.key && settings.baseUrl) startBYOKTranscription();
+  else startSpeechRecognition();
+}
+
+function startSpeechRecognition() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    if (!state.mic.unsupportedLogged) {
+      state.mic.unsupportedLogged = true;
+      addLogLine('System', 'Speech recognition is not supported. You can still type messages.');
+    }
+    return;
+  }
+  if (state.mic.recognizer) {
+    try { state.mic.recognizer.start(); } catch (error) { }
+    return;
+  }
+
+  const recognizer = new SpeechRecognition();
+  recognizer.continuous = true;
+  recognizer.interimResults = true;
+  recognizer.lang = 'en-US';
+  recognizer.onresult = (event) => {
+    let finalText = '';
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      if (event.results[index].isFinal) finalText += event.results[index][0].transcript;
+    }
+    if (finalText.trim()) handleUserInput(finalText.trim(), { viaMic: true });
+  };
+  recognizer.onerror = (event) => {
+    if (event.error === 'not-allowed') {
+      state.mic.permission = 'denied';
+      updateMicStatus('denied');
+    }
+  };
+  recognizer.onend = () => {
+    if (state.mic.listening && !state.tts.speaking) {
+      try { recognizer.start(); } catch (error) { }
+    }
+  };
+  state.mic.recognizer = recognizer;
+  try { recognizer.start(); } catch (error) { }
+}
+
+function startBYOKTranscription() {
+  if (state.mic.recorder || !state.mic.stream) return;
+  recordAudioSegment();
+}
+
+function recordAudioSegment() {
+  if (!state.mic.listening || !state.mic.stream) return;
+  if (state.tts.speaking || state.busy) {
+    setTimeout(recordAudioSegment, 500);
+    return;
+  }
+
+  const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+  const recorder = new MediaRecorder(state.mic.stream, { mimeType });
+  const chunks = [];
+  state.mic.recorder = recorder;
+  recorder.ondataavailable = (event) => {
+    if (event.data.size > 0) chunks.push(event.data);
+  };
+  recorder.onstop = async () => {
+    state.mic.recorder = null;
+    const shouldTranscribe = state.mic.listening && !state.tts.speaking;
+    const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+    if (shouldTranscribe && blob.size > 0) {
+      try {
+        const settings = state.settings.transcribe;
+        const form = new FormData();
+        const extension = recorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
+        form.append('file', blob, `audio.${extension}`);
+        form.append('model', settings.model);
+        const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}/audio/transcriptions`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${settings.key}` },
+          body: form,
+        });
+        if (response.ok) {
+          const data = await response.json();
+          const text = redactSensitive(data.text || '').trim();
+          if (text) await handleUserInput(text, { viaMic: true });
+        }
+      } catch (error) {
+        console.warn('BYOK transcription request failed');
+      }
+    }
+    if (state.mic.listening) setTimeout(recordAudioSegment, state.tts.speaking ? 500 : 0);
+  };
+  recorder.start();
+  setTimeout(() => {
+    if (recorder.state === 'recording') recorder.stop();
+  }, 5000);
+}
+
+function pauseMicListening() {
+  state.mic.listening = false;
+  if (state.mic.recognizer) {
+    try { state.mic.recognizer.stop(); } catch (error) { }
+  }
+  if (state.mic.recorder && state.mic.recorder.state === 'recording') {
+    try { state.mic.recorder.stop(); } catch (error) { }
+  }
+}
+
+function resumeMicListening() {
+  if (state.mic.permission !== 'granted' || state.tts.speaking || state.mic.listening) return;
+  state.mic.listening = true;
+  startListening();
+}
+
+function checkCorrectionInterrupt(evidence) {
+  const now = Date.now();
+  if (now < state.interruptCooldownUntil) return false;
+  const priorAI = state.lastAILine || [...state.log].reverse().find((line) => line.speaker === 'AI')?.text;
+  if (!priorAI) return false;
+
+  const cleanEvidence = redactSensitive(evidence);
+  const lower = cleanEvidence.toLowerCase();
+  const keywords = ['wait', 'actually', 'correction', 'no,', 'stop', 'hazard', 'danger', 'wrong'];
+  if (!keywords.some((keyword) => lower.includes(keyword))) return false;
+
+  state.interruptCooldownUntil = now + 5000;
+  stopSpeaking();
+  const briefSentence = generateCorrectionSentence(cleanEvidence);
+  addLogLine('AI', briefSentence);
+  state.lastAILine = briefSentence;
+  speak(briefSentence, { interrupt: true });
+  return true;
+}
+
+function generateCorrectionSentence(evidence) {
+  const sentences = evidence
+    .split(/[.!?\n]/)
+    .map((sentence) => sanitizeSpokenText(sentence))
+    .filter((sentence) => sentence.length > 10 && sentence.length < 120 && !/[{}\[\]]/.test(sentence));
+  const best = sentences.find((sentence) => /hazard|danger|stop|wait|correction|wrong/i.test(sentence));
+  if (best) return best;
+  if (/hazard|danger|stop/i.test(evidence)) return 'Stop — fresh evidence shows a hazard.';
+  if (/wrong|incorrect|correction/i.test(evidence)) return 'Correction — my previous assumption was wrong.';
+  return 'Please hold on — I have new information.';
+}
+
+function makeId() {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function addTutorial(title, tags, steps) {
+  const tutorial = {
+    id: makeId(),
+    title,
+    tags: tags.map((tag) => tag.trim()).filter(Boolean),
+    steps: steps.map((step) => step.trim()).filter(Boolean),
+  };
+  state.tutorials.push(tutorial);
+  saveTutorials();
+  renderTutorialsList();
+  return tutorial;
+}
+
+function updateTutorial(id, title, tags, steps) {
+  const tutorial = state.tutorials.find((item) => item.id === id);
+  if (!tutorial) return;
+  tutorial.title = title;
+  tutorial.tags = tags.map((tag) => tag.trim()).filter(Boolean);
+  tutorial.steps = steps.map((step) => step.trim()).filter(Boolean);
+  saveTutorials();
+  renderTutorialsList();
+}
+
+function deleteTutorial(id) {
+  state.tutorials = state.tutorials.filter((item) => item.id !== id);
+  saveTutorials();
+  renderTutorialsList();
+}
+
+function findTutorial(query) {
+  const normalized = String(query || '').trim().toLowerCase();
+  if (!normalized) return null;
+  let best = null;
+  let bestScore = 0;
+  for (const tutorial of state.tutorials) {
+    let score = 0;
+    for (const tag of tutorial.tags) {
+      if (normalized.includes(tag.toLowerCase()) || tag.toLowerCase().includes(normalized)) score += 2;
+    }
+    if (tutorial.title.toLowerCase().includes(normalized) || normalized.includes(tutorial.title.toLowerCase())) score += 1;
+    if (score > bestScore) {
+      bestScore = score;
+      best = tutorial;
+    }
+  }
+  return bestScore > 0 ? best : null;
+}
+
+function toolLookupTutorial(query) {
+  if (!String(query || '').trim()) return { error: 'A tutorial query is required.' };
+  const tutorial = findTutorial(query);
+  if (!tutorial) return { error: `No tutorial found matching "${query}"` };
+  return { type: 'tutorial_card', title: tutorial.title, tags: tutorial.tags, steps: tutorial.steps };
+}
+
+function renderTutorialsList() {
+  els.tutorialsList.innerHTML = '';
+  for (const tutorial of state.tutorials) {
+    const div = document.createElement('div');
+    div.className = 'tutorial-item';
+    div.innerHTML = `<h4>${escapeHtml(tutorial.title)}</h4><div class="tags">${tutorial.tags.map((tag) => `#${escapeHtml(tag)}`).join(' ')}</div>`;
+    div.onclick = () => openTutorialModal(tutorial);
+    els.tutorialsList.appendChild(div);
+  }
+}
+
+function exportTutorials() {
+  const lines = [];
+  for (const tutorial of state.tutorials) {
+    lines.push(`=== ${tutorial.title} ===`);
+    lines.push(`Tags: ${tutorial.tags.join(', ')}`);
+    tutorial.steps.forEach((step, index) => lines.push(`${index + 1}. ${step}`));
+    lines.push('');
+  }
+  downloadText('tutorials.txt', lines.join('\n'));
+}
+
+function importTutorials(file) {
+  const reader = new FileReader();
+  reader.onload = (event) => {
+    const sections = String(event.target.result).split(/===\s*(.+?)\s*===/);
+    for (let index = 1; index < sections.length; index += 2) {
+      const title = sections[index].trim();
+      const body = sections[index + 1] || '';
+      const lines = body.split('\n').map((line) => line.trim()).filter(Boolean);
+      const tagsLine = lines.find((line) => line.startsWith('Tags:'));
+      const tags = tagsLine ? tagsLine.replace('Tags:', '').split(',').map((tag) => tag.trim()) : [];
+      const steps = lines.filter((line) => /^\d+\./.test(line)).map((line) => line.replace(/^\d+\.\s*/, ''));
+      if (title && steps.length > 0) addTutorial(title, tags, steps);
+    }
+  };
+  reader.readAsText(file);
+}
+
+const tools = [
+  {
+    type: 'function',
+    function: {
+      name: 'get_video_slice',
+      description: 'Get a short compressed video slice from the rolling camera buffer. Returns metadata and a timestamped text strip. Do not request single photos.',
+      parameters: {
+        type: 'object',
+        properties: {
+          startOffset: { type: 'number', description: 'Start offset in seconds from now; 0 is most recent' },
+          durationSec: { type: 'number', description: 'Duration from 2 to 4 seconds', default: 3 },
+          cropBox: { type: 'object', description: 'Optional spatial crop with x, y, width, and height' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'lookup_tutorial',
+      description: 'Look up a plain-text tutorial card by topic. Returns the matching card with steps.',
+      parameters: {
+        type: 'object',
+        properties: { query: { type: 'string', description: 'Topic or keywords to search for' } },
+        required: ['query'],
+      },
+    },
+  },
+];
+
+async function executeTool(toolCall) {
+  const name = toolCall.function.name;
+  let args = {};
+  try {
+    args = JSON.parse(toolCall.function.arguments || '{}');
+  } catch (error) {
+    return JSON.stringify({ error: 'Invalid tool arguments' });
+  }
+
+  addLogLine('System', `Tool: ${name}`);
+  let result;
+  if (name === 'get_video_slice') result = await toolGetVideoSlice(args);
+  else if (name === 'lookup_tutorial') result = toolLookupTutorial(args.query);
+  else result = { error: `Unknown tool: ${name}` };
+  return JSON.stringify(result);
+}
+
+async function handleUserInput(text, { viaMic = false } = {}) {
+  const cleanText = redactSensitive(text).trim();
+  if (!cleanText || state.busy) return;
+  state.busy = true;
+  state.stats.turns += 1;
+  updateStats();
+  const recentLines = getRecentLines(18);
+  addLogLine('User', cleanText);
+  els.textInput.value = '';
+  pauseMicListening();
+
+  els.liveLine.classList.remove('hidden');
+  els.liveSpeaker.textContent = `AI ${state.stats.turns}:`;
+  els.liveText.textContent = '';
+  let currentPhrase = '';
+
+  try {
+    const messages = [
+      {
+        role: 'system',
+        content: `You are a helpful voice assistant. Respond with short, spoken-friendly sentences. Use get_video_slice for camera video slices and lookup_tutorial for tutorial cards when relevant. Never reveal or request API keys. Current chat log:\n${recentLines.join('\n')}`,
+      },
+      { role: 'user', content: cleanText },
+    ];
+
+    await streamChat(messages,
+      (token, fullText) => {
+        els.liveText.textContent = fullText;
+        els.liveText.classList.add('cursor');
+        currentPhrase += token;
+        if (/[.!?]$/.test(token)) {
+          const phrase = currentPhrase.trim();
+          if (phrase) queueTTS(phrase);
+          currentPhrase = '';
+        }
+      },
+      async (finalText) => {
+        els.liveText.classList.remove('cursor');
+        if (finalText) {
+          if (currentPhrase.trim()) queueTTS(currentPhrase.trim());
+          flushTTSQueue();
+          addLogLine('AI', finalText);
+          state.lastAILine = finalText;
+        }
+      });
+  } catch (error) {
+    addLogLine('System', `Turn failed: ${errorMessage(error)}`);
+  } finally {
+    els.liveLine.classList.add('hidden');
+    releaseVideoBlobs();
+    state.busy = false;
+    if (state.mic.permission === 'granted' && !state.tts.speaking) resumeMicListening();
+  }
+}
+
+async function testConnection(slot) {
+  const endpoint = getEndpoint(slot);
+  const resultElement = slot === 'primary' ? els.primaryTestResult : els.fallbackTestResult;
+  if (!endpoint) {
+    resultElement.className = 'test-result error';
+    resultElement.textContent = 'Missing API key.';
+    return;
+  }
+
+  resultElement.className = 'test-result';
+  resultElement.textContent = 'Testing…';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(`${endpoint.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${endpoint.key}` },
+      body: JSON.stringify({
+        model: endpoint.model,
+        messages: [{ role: 'user', content: 'Say OK' }],
+        max_tokens: 5,
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const error = new Error(`HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    resultElement.className = 'test-result success';
+    resultElement.textContent = `Connection OK (${endpoint.model})`;
+  } catch (error) {
+    resultElement.className = 'test-result error';
+    resultElement.textContent = `Error: ${errorMessage(error)}`;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+function downloadText(filename, text) {
+  const blob = new Blob([text], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function openTutorialModal(tutorial) {
+  state.editingTutorialId = tutorial?.id || null;
+  els.tutorialModalTitle.textContent = tutorial ? 'Edit Tutorial' : 'Add Tutorial';
+  els.tutorialTitle.value = tutorial?.title || '';
+  els.tutorialTags.value = tutorial?.tags.join(', ') || '';
+  els.tutorialSteps.value = tutorial?.steps.join('\n') || '';
+  els.btnDeleteTutorial.classList.toggle('hidden', !tutorial);
+  els.tutorialModal.classList.remove('hidden');
+}
+
+function closeTutorialModal() {
+  els.tutorialModal.classList.add('hidden');
+  state.editingTutorialId = null;
+}
+
+function initEvents() {
+  els.btnSettings.onclick = () => els.settingsPanel.classList.remove('hidden');
+  els.btnCloseSettings.onclick = () => els.settingsPanel.classList.add('hidden');
+  els.btnExportLog.onclick = exportLog;
+  els.btnClearLog.onclick = clearLog;
+  els.btnSend.onclick = () => handleUserInput(els.textInput.value);
+  els.textInput.onkeydown = (event) => {
+    if (event.key === 'Enter') handleUserInput(els.textInput.value);
+  };
+
+  els.btnMute.onclick = () => {
+    state.tts.muted = !state.tts.muted;
+    els.btnMute.textContent = state.tts.muted ? '🔇' : '🔊';
+    if (state.tts.muted) stopSpeaking();
+    else resumeMicListening();
+  };
+
+  els.btnStart.onclick = async () => {
+    if (state.started) return;
+    state.started = true;
+    els.startOverlay.classList.add('hidden');
+    els.ttsControls.classList.remove('hidden');
+    unlockAudio();
+    await requestMicPermission();
+    addLogLine('System', 'Assistant started. Ask me anything!');
+  };
+  els.btnStartOverlay.onclick = () => els.btnStart.click();
+  els.btnMic.onclick = () => {
+    if (state.mic.permission !== 'granted') requestMicPermission();
+    else if (state.mic.listening) pauseMicListening();
+    else resumeMicListening();
+  };
+
+  els.voiceSelect.onchange = () => {
+    state.tts.selectedVoice = state.tts.voices.find((voice) => voice.name === els.voiceSelect.value);
+  };
+  els.rateSlider.oninput = () => {
+    state.tts.rate = Number.parseFloat(els.rateSlider.value);
+  };
+  els.byokTtsToggle.onchange = () => {
+    state.settings.tts.enabled = els.byokTtsToggle.checked;
+    saveSettings();
+  };
+
+  els.primaryKey.oninput = () => {
+    state.settings.primary.key = els.primaryKey.value;
+    saveSettings();
+  };
+  els.btnClearPrimaryKey.onclick = () => {
+    els.primaryKey.value = '';
+    state.settings.primary.key = '';
+    saveSettings();
+  };
+  els.btnTestPrimary.onclick = () => testConnection('primary');
+
+  els.fallbackKey.oninput = () => {
+    state.settings.fallback.key = els.fallbackKey.value;
+    saveSettings();
+  };
+  els.fallbackReuseKey.onchange = () => {
+    state.settings.fallback.reuseKey = els.fallbackReuseKey.checked;
+    els.fallbackKey.disabled = state.settings.fallback.reuseKey;
+    els.fallbackKeyGroup.style.opacity = state.settings.fallback.reuseKey ? '0.4' : '1';
+    saveSettings();
+  };
+  els.pinFallback.onchange = () => {
+    state.settings.fallback.pinned = els.pinFallback.checked;
+    saveSettings();
+  };
+  els.btnClearFallbackKey.onclick = () => {
+    els.fallbackKey.value = '';
+    state.settings.fallback.key = '';
+    saveSettings();
+  };
+  els.btnTestFallback.onclick = () => testConnection('fallback');
+
+  els.ttsKey.oninput = () => {
+    state.settings.tts.key = els.ttsKey.value;
+    saveSettings();
+  };
+  els.ttsBaseUrl.oninput = () => {
+    state.settings.tts.baseUrl = els.ttsBaseUrl.value;
+    saveSettings();
+  };
+  els.byokTranscribeToggle.onchange = () => {
+    state.settings.transcribe.enabled = els.byokTranscribeToggle.checked;
+    saveSettings();
+  };
+  els.transcribeKey.oninput = () => {
+    state.settings.transcribe.key = els.transcribeKey.value;
+    saveSettings();
+  };
+  els.transcribeBaseUrl.oninput = () => {
+    state.settings.transcribe.baseUrl = els.transcribeBaseUrl.value;
+    saveSettings();
+  };
+
+  els.videoResolution.onchange = () => {
+    state.settings.video.resolution = Number.parseInt(els.videoResolution.value, 10);
+    saveSettings();
+  };
+  els.videoFps.onchange = () => {
+    state.settings.video.fps = Number.parseInt(els.videoFps.value, 10);
+    saveSettings();
+  };
+  els.videoBitrate.onchange = () => {
+    state.settings.video.bitrate = Number.parseInt(els.videoBitrate.value, 10);
+    saveSettings();
+  };
+  els.videoMaxSize.onchange = () => {
+    state.settings.video.maxSizeKB = Number.parseInt(els.videoMaxSize.value, 10);
+    saveSettings();
+  };
+  els.btnToggleCamera.onclick = () => {
+    if (state.camera.enabled) disableCamera();
+    else enableCamera();
+  };
+
+  els.btnManageTutorials.onclick = () => {
+    els.settingsPanel.classList.add('hidden');
+    els.tutorialsPanel.classList.remove('hidden');
+    renderTutorialsList();
+  };
+  els.btnCloseTutorials.onclick = () => els.tutorialsPanel.classList.add('hidden');
+  els.btnAddTutorial.onclick = () => openTutorialModal(null);
+  els.btnExportTutorials.onclick = exportTutorials;
+  els.btnImportTutorials.onclick = () => els.tutorialsFileInput.click();
+  els.tutorialsFileInput.onchange = (event) => {
+    if (event.target.files[0]) importTutorials(event.target.files[0]);
+    event.target.value = '';
+  };
+
+  els.btnSaveTutorial.onclick = () => {
+    const title = els.tutorialTitle.value.trim();
+    const tags = els.tutorialTags.value.split(',');
+    const steps = els.tutorialSteps.value.split('\n');
+    if (!title || steps.filter((step) => step.trim()).length === 0) return;
+    if (state.editingTutorialId) updateTutorial(state.editingTutorialId, title, tags, steps);
+    else addTutorial(title, tags, steps);
+    closeTutorialModal();
+  };
+  els.btnCancelTutorial.onclick = closeTutorialModal;
+  els.btnDeleteTutorial.onclick = () => {
+    if (state.editingTutorialId) {
+      deleteTutorial(state.editingTutorialId);
+      closeTutorialModal();
+    }
+  };
+}
+
+async function init() {
+  await Promise.all([loadSettings(), loadTutorials()]);
+  initTTS();
+  initEvents();
+  updateStats();
+  setStatusBadge('off');
+
+  els.primaryKey.value = state.settings.primary.key;
+  els.primaryBaseUrl.value = BYOK_SLOTS.primary.baseUrl;
+  els.primaryModel.value = BYOK_SLOTS.primary.model;
+  els.fallbackKey.value = state.settings.fallback.key;
+  els.fallbackBaseUrl.value = BYOK_SLOTS.fallback.baseUrl;
+  els.fallbackModel.value = BYOK_SLOTS.fallback.model;
+  els.fallbackReuseKey.checked = state.settings.fallback.reuseKey;
+  els.fallbackKey.disabled = state.settings.fallback.reuseKey;
+  els.pinFallback.checked = state.settings.fallback.pinned;
+  els.ttsKey.value = state.settings.tts.key;
+  els.ttsBaseUrl.value = state.settings.tts.baseUrl;
+  els.byokTtsToggle.checked = state.settings.tts.enabled;
+  els.byokTranscribeToggle.checked = state.settings.transcribe.enabled;
+  els.transcribeKey.value = state.settings.transcribe.key;
+  els.transcribeBaseUrl.value = state.settings.transcribe.baseUrl;
+  els.videoResolution.value = state.settings.video.resolution;
+  els.videoFps.value = state.settings.video.fps;
+  els.videoBitrate.value = state.settings.video.bitrate;
+  els.videoMaxSize.value = state.settings.video.maxSizeKB;
+  els.fallbackKeyGroup.style.opacity = state.settings.fallback.reuseKey ? '0.4' : '1';
+
+  addLogLine('System', 'BYOK Voice Assistant ready. Tap Start to begin.');
+}
+
+init();
+
+</script>
+</body>
+</html>
