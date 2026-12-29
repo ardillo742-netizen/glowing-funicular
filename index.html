@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'self'">
+
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>BYOK Voice Assistant</title>
@@ -764,20 +766,19 @@ function idbSet(storeName, key, value) {
 }
 
 async function saveSettings() {
-  const raw = JSON.stringify(state.settings);
-  try {
-    await idbSet('settings', 'current', raw);
-  } catch (error) {
-    try { localStorage.setItem('byok.settings', raw); } catch (ignored) { }
-  }
+  const raw = JSON.stringify({
+    ...state.settings,
+    primary: { ...state.settings.primary, key: '' },
+    fallback: { ...state.settings.fallback, key: '' },
+    tts: { ...state.settings.tts, key: '' },
+    transcribe: { ...state.settings.transcribe, key: '' },
+  });
+  try { localStorage.setItem('byok.settings', raw); } catch (error) { }
 }
 
 async function loadSettings() {
   let raw = null;
-  try { raw = await idbGet('settings', 'current'); } catch (error) { }
-  if (!raw) {
-    try { raw = localStorage.getItem('byok.settings'); } catch (error) { }
-  }
+  try { raw = localStorage.getItem('byok.settings'); } catch (error) { }
   if (!raw) return;
   try {
     const saved = JSON.parse(raw);
@@ -996,8 +997,10 @@ async function readStream(response, onToken) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const toolCalls = new Map();
+  const maxBytes = 1024 * 1024;
   let buffer = '';
   let text = '';
+  let totalBytes = 0;
 
   const processLine = (line) => {
     const trimmed = line.trim();
@@ -1029,16 +1032,38 @@ async function readStream(response, onToken) {
     } catch (error) { }
   };
 
+  const readWithTimeout = async () => {
+    let timer;
+    try {
+      return await Promise.race([
+        reader.read(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Stream idle timeout')), 30000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const { done, value } = await readWithTimeout();
       if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try { await reader.cancel(); } catch (error) { }
+        throw new Error('Stream too large');
+      }
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop();
       for (const line of lines) processLine(line);
     }
     if (buffer.trim()) processLine(buffer);
+  } catch (error) {
+    try { await reader.cancel(); } catch (ignored) { }
+    throw error;
   } finally {
     reader.releaseLock();
   }

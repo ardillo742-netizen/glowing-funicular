@@ -4,7 +4,9 @@ These are hardening measures for the self-contained BYOK voice assistant. They r
 
 ## Applied patches
 
-- No API keys are hard-coded. Keys are entered by the user in masked settings fields and can be cleared.
+- API keys are kept in memory only. Settings persistence stores sanitized values with keys emptied, and settings loading no longer reads keys from IndexedDB.
+- Streaming responses are capped at 1 MiB and have a 30-second idle timeout.
+- A baseline Content Security Policy is included. Inline assets require `unsafe-inline`; externalizing assets would allow a stronger policy.
 - Logs and spoken output redact API-key-like values, bearer tokens, hashes, scores, and raw shell flags.
 - Connection and endpoint errors report status information without returning provider response bodies that could contain sensitive data.
 - Tutorial titles and tags are HTML-escaped before rendering to reduce injection risk.
@@ -15,6 +17,6 @@ These are hardening measures for the self-contained BYOK voice assistant. They r
 
 ## Verification
 
-- JavaScript syntax check passed.
-- Local logic tests passed for endpoint configuration, log redaction, tutorials, video slices, and correction/TTS sanitization.
-- Headless Chromium smoke test passed with the ready message rendered and no page errors.
+- The three Python detectors in `secpatch/` flag the original issues and pass after the fixes.
+- The three Rust fixers in `secpatch/` compile with `rustc` and apply successfully.
+- JavaScript syntax and headless Chromium smoke tests pass after the patches.
